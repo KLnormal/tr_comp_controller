@@ -5,7 +5,9 @@
 #include "planner/tracking_differ.h"
 #include "bsp/def.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <math/math_macro.h>
 #include <arm_math.h>
 
@@ -65,7 +67,15 @@ void tracking_differ::set_para(float omega, float zeta, float frc) {
  * @return first 为平滑后的目标值，second 为目标值的一阶导数
  */
 std::array <float, 2> tracking_differ::update(float target) {
-    if (!std::isfinite(target)) return track_;
+    return update(target, std::numeric_limits<float>::infinity());
+}
+
+std::array <float, 2> tracking_differ::update(float target, float max_speed) {
+    if (!(max_speed >= 0.0f)) return track_;
+    if (!std::isfinite(target)) {
+        track_[1] = std::clamp(track_[1], -max_speed, max_speed);
+        return track_;
+    }
     target_ = target;
 
     // 二阶跟踪系统：
@@ -75,7 +85,7 @@ std::array <float, 2> tracking_differ::update(float target) {
         - 2.0f * zeta_ * omega_ * track_[1];
 
     // 半隐式 Euler 积分
-    track_[1] += ddot_tracking * delta_time_;
+    track_[1] = std::clamp(track_[1] + ddot_tracking * delta_time_, -max_speed, max_speed);
     track_[0]  += track_[1] * delta_time_;
 
     return track_;
