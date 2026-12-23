@@ -32,6 +32,8 @@ namespace planner {
          * @return first 为平滑后的目标值，second 为目标值的一阶导数
          */
         std::array <float, 2> update(float target);
+        // max_speed 为速度幅值上限，位置用限速后的速度积分。
+        std::array <float, 2> update(float target, float max_speed);
 
         /**
          * @brief 清空状态，将目标值和跟踪值都重置为 0

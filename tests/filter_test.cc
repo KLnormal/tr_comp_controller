@@ -122,6 +122,29 @@ void check_tracking_differ() {
     assert(track.update_limit(1) == reference.update_limit(1));
 }
 
+void check_tracking_speed_limit() {
+    for (float sign : {-1.0f, 1.0f}) {
+        planner::tracking_differ track(10, 1, 100);
+        const auto first = track.update(sign * 2, 0.5f);
+        assert(first[1] == sign * 0.5f);
+        assert(std::abs(first[0] - sign * 0.005f) < 1e-7f);
+        assert(track.update(0, -1) == first);
+        assert(track.update(0, invalid_nan) == first);
+        const auto held = track.update(invalid_nan, 0.25f);
+        assert(held[0] == first[0] && held[1] == sign * 0.25f);
+        const auto stopped = track.update(2, 0);
+        assert(stopped[0] == first[0] && stopped[1] == 0);
+        const auto reversed = track.update(-sign * 2, 0.5f);
+        assert(reversed[1] == -sign * 0.5f);
+        assert(std::abs(reversed[0]) < 1e-7f);
+    }
+
+    planner::tracking_differ unlimited(10, 1, 100);
+    auto limited = unlimited;
+    assert(unlimited.update(2) == limited.update(2, 10));
+    assert(unlimited.update(2)[1] > 2.0f);
+}
+
 void check_pid() {
     controller::pid pid(1, 2, 3, 100, 100);
     assert(pid.update(1, 3, 0.5f) == 16);
@@ -268,6 +291,7 @@ void check_response_sweep() {
 int main() {
     check_lowpass();
     check_tracking_differ();
+    check_tracking_speed_limit();
     check_pid();
     check_response_rejection();
     check_response_sweep();
