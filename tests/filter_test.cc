@@ -121,14 +121,29 @@ void check_tracking_differ() {
     track.clear(invalid_nan);
     reference.clear();
     assert(track.update_limit(1) == reference.update_limit(1));
+
+    track.clear();
+    track.set_para(2, 0, 4);
+    track.set_para(0, 1, 100);
+    const auto first = track.update(1);
+    assert(first[0] == 0.25f && first[1] == 1.0f);
+
+    reference = track;
+    track.set_para(0, 1, 100);
+    assert(track.update(0) == reference.update(0));
+    const float tiny = std::numeric_limits<float>::denorm_min();
+    track.set_para(tiny, 0, tiny); // omega / frc 为 1，但 1 / frc 溢出。
+    assert(track.update(0) == reference.update(0));
+    track.set_para(std::nextafter(14.0f, 0.0f), 0, 7); // omega / frc 小于 2，但 omega * dt 舍入为 2。
+    assert(track.update(0) == reference.update(0));
 }
 
 void check_pid() {
     controller::pid pid(1, 2, 3, 100, 100);
-    assert(pid.update(1, 3, 0.5f) == 16);
+    assert(pid.update(1, 3, 0.5f) == 4);
     assert(pid.update(1, 4, 0.5f) == 14);
     assert(pid.update(1, invalid_nan) == 0);
-    assert(pid.update(1, 3, 0.5f) == 16);
+    assert(pid.update(1, 3, 0.5f) == 4);
 }
 
 void check_windows() {

@@ -20,6 +20,7 @@ namespace planner {
         tracking_differ() = default;
 
         /**
+         * @note 参数要求同 set_para()，无效配置触发 BSP_ASSERT。
          * @param omega 自然频率，值越大响应越快；但离散实现中 omega * dt 过大可能导致振荡
          * @param zeta 阻尼比，值越大超调越小，但响应会变慢，通常取 1
          * @param frc 更新频率，单位 Hz
@@ -46,10 +47,11 @@ namespace planner {
 
         /**
          * @brief 设置跟踪微分器参数
-         * @note 参数非有限、omega 或 zeta 为负、frc 非正时保留原参数
-         * @param omega 自然频率
-         * @param zeta 阻尼比
-         * @param frc 更新频率，单位 Hz
+         * @note 参数必须有限，时间步长 1 / frc 必须有限且为正。
+         *       参数无效或未通过离散稳定性校验时，保留原参数和跟踪状态。
+         * @param omega 自然频率，必须为正
+         * @param zeta 阻尼比，必须非负
+         * @param frc 更新频率，单位 Hz，必须为正
          */
         void set_para(float omega, float zeta, float frc);
 

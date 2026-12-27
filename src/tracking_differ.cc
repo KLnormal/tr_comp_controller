@@ -18,28 +18,14 @@
 
 using namespace planner;
 
-namespace {
-bool is_valid_para(float omega, float zeta, float frc) {
-    if (!std::isfinite(omega) || !std::isfinite(zeta) || !std::isfinite(frc) ||
-        omega < 0.0f || zeta < 0.0f || frc <= 0.0f) {
-        return false;
-    }
-    const float h = omega / frc;
-    return std::isfinite(h) && (zeta * h < 1.0f) && (h * h + 4.0f * zeta * h < 4.0f);
-}
-}
-
 /**
  * @param omega 自然频率，值越大响应越快；但离散实现中 omega * dt 过大可能导致振荡
  * @param zeta 阻尼比，值越大超调越小，但响应会变慢，通常取 1
  * @param frc 更新频率，单位 Hz
  */
-tracking_differ::tracking_differ(float omega, float zeta, float frc)
-    : omega_(0.0f),
-      zeta_(0.0f),
-      delta_time_(0.0f) {
-    BSP_ASSERT(is_valid_para(omega, zeta, frc));
+tracking_differ::tracking_differ(float omega, float zeta, float frc) {
     set_para(omega, zeta, frc);
+    BSP_ASSERT(delta_time_ > 0.0f);
 }
 
 /**
@@ -70,10 +56,22 @@ void tracking_differ::clear(float target) {
  * @param frc 更新频率，单位 Hz
  */
 void tracking_differ::set_para(float omega, float zeta, float frc) {
-    if (!is_valid_para(omega, zeta, frc)) return;
+    if (!std::isfinite(omega) || !std::isfinite(zeta) || !std::isfinite(frc) ||
+        omega <= 0.0f || zeta < 0.0f || frc <= 0.0f) {
+        return;
+    }
+    const float dt = 1.0f / frc;
+    if (!std::isfinite(dt) || dt <= 0.0f) return;
+
+    const float h = omega * dt;
+    if (!std::isfinite(h) || h <= 0.0f ||
+        zeta * h >= 1.0f || h * h + 4.0f * zeta * h >= 4.0f) {
+        return;
+    }
+
     omega_ = omega;
     zeta_ = zeta;
-    delta_time_ = 1.0f / frc;
+    delta_time_ = dt;
 }
 
 /**

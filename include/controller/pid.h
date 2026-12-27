@@ -60,6 +60,8 @@ namespace controller {
         /// @param target  目标值
         /// @param dt      时间步长（秒），默认 1.0 保持与旧代码兼容。
         ///                若显式传 dt，ki/kd 应配置为「每秒」增益。
+        /// @note 初始化或 clear() 后，首个有效样本的微分项为 0，从第二拍起按误差差分计算。
+        ///       输入非有限值或 dt 非正时，调用 clear() 并返回 0。
         float update(const float &current, const float &target, float dt = 1.0f) {
             if (!std::isfinite(current) || !std::isfinite(target) || !std::isfinite(dt) || dt <= 0.0f) {
                 clear();
