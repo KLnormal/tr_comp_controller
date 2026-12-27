@@ -141,9 +141,10 @@ void check_tracking_differ() {
 void check_pid() {
     controller::pid pid(1, 2, 3, 100, 100);
     assert(pid.update(1, 3, 0.5f) == 4);
-    assert(pid.update(1, 4, 0.5f) == 14);
+    assert(pid.update(1, 4, 0.5f) == 8);
     assert(pid.update(1, invalid_nan) == 0);
     assert(pid.update(1, 3, 0.5f) == 4);
+    assert(pid.update(2, 3, 0.5f) == -2);
 }
 
 void check_windows() {

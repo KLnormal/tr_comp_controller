@@ -26,7 +26,7 @@ namespace controller {
         ~pid() = default;
 
         void clear() {
-            err = i_out = 0;
+            last_current = i_out = 0;
             has_prev_ = false;
         }
 
@@ -60,18 +60,18 @@ namespace controller {
         /// @param target  目标值
         /// @param dt      时间步长（秒），默认 1.0 保持与旧代码兼容。
         ///                若显式传 dt，ki/kd 应配置为「每秒」增益。
-        /// @note 初始化或 clear() 后，首个有效样本的微分项为 0，从第二拍起按误差差分计算。
+        /// @note 采用微分先行，目标值变化不参与微分。初始化或 clear() 后首个有效样本的微分项为 0。
         ///       输入非有限值或 dt 非正时，调用 clear() 并返回 0。
         float update(const float &current, const float &target, float dt = 1.0f) {
             if (!std::isfinite(current) || !std::isfinite(target) || !std::isfinite(dt) || dt <= 0.0f) {
                 clear();
                 return 0.0f;
             }
-            const float lst_err = err;
-            err = target - current;
+            const float err = target - current;
             const float p_out = para_.kp * err;
             i_out += para_.ki * err * dt;
-            const float d_out = has_prev_ ? (para_.kd * (err - lst_err) / dt) : 0.0f;
+            const float d_out = has_prev_ ? para_.kd * (last_current - current) / dt : 0.0f;
+            last_current = current;
             has_prev_ = true;
             if (!std::isfinite(i_out)) {
                 clear();
@@ -92,7 +92,7 @@ namespace controller {
 
     private:
         pid_para_t para_ = {};
-        float err = 0, i_out = 0;
+        float last_current = 0, i_out = 0;
         bool has_prev_ = false;
     };
 }
