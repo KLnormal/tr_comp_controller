@@ -1,6 +1,7 @@
 #include "controller/slidingmodec.h"
 
 #include <algorithm>
+#include <numbers>
 
 using namespace controller;
 
@@ -13,8 +14,8 @@ smc::smc(smc_param param)
 void smc::clear()
 {
 	output = 0.0f;
-	target_ = target_last_ = target_dot_ = target_ddot_ = 0.0f;
-	error_ = error_last_ = s_ = ds_ = 0.0f;
+	target_last_ = target_dot_ = 0.0f;
+	s_ = ds_ = 0.0f;
 	has_target_ = has_target_dot_ = false;
 }
 
@@ -37,8 +38,34 @@ void smc::set_param(smc_param param, float ctrl_freq)
 	ctrl_freq_ = ctrl_freq;
 }
 
-// 两阶导数分别选择输入或差分。位置差分需要两帧，速度差分需要两个有效速度样本。
+float smc::position_delta(float value, float reference) const
+{
+	const float delta = value - reference;
+	constexpr float pi = std::numbers::pi_v<float>;
+	if (!param_.wrap_angle || std::abs(delta) <= pi || !std::isfinite(delta)) return delta;
+	return std::remainder(delta, 2.0f * pi);
+}
+
 float smc::smc_update(float target, float target_dot, float target_ddot, float ctrl_now, float ctrl_vel)
+{
+	return update_impl(target, target_dot, target_ddot, ctrl_now, ctrl_vel, true);
+}
+
+float smc::smc_update(float target, float target_dot, float ctrl_now, float ctrl_vel)
+{
+	const float target_ddot = has_target_dot_ ? (target_dot - target_dot_) * ctrl_freq_ : 0.0f;
+	return update_impl(target, target_dot, target_ddot, ctrl_now, ctrl_vel, true);
+}
+
+float smc::smc_update(float target, float ctrl_now, float ctrl_vel)
+{
+	// 首帧只有位置，不能将补零的速度用于下一帧加速度差分。
+	if (!has_target_) return update_impl(target, 0.0f, 0.0f, ctrl_now, ctrl_vel, false);
+	return smc_update(target, position_delta(target, target_last_) * ctrl_freq_, ctrl_now, ctrl_vel);
+}
+
+float smc::update_impl(float target, float target_dot, float target_ddot,
+                       float ctrl_now, float ctrl_vel, bool velocity_valid)
 {
 	if (ctrl_freq_ <= 0.0f || !std::isfinite(target) || !std::isfinite(target_dot) ||
 	    !std::isfinite(target_ddot) || !std::isfinite(ctrl_now) || !std::isfinite(ctrl_vel))
@@ -47,24 +74,20 @@ float smc::smc_update(float target, float target_dot, float target_ddot, float c
 		return output;
 	}
 
-	target_ = target;
-	const float last_dot = target_dot_;
-	target_dot_ = target_dot;
-	if (target_dot == 0.0f && has_target_)
-		target_dot_ = (target_ - target_last_) * ctrl_freq_;
-
-	target_ddot_ = target_ddot;
-	if (target_ddot == 0.0f && has_target_dot_)
-		target_ddot_ = (target_dot_ - last_dot) * ctrl_freq_;
+	const float error = position_delta(ctrl_now, target);
+	const float error_dot = ctrl_vel - target_dot;
+	if (!std::isfinite(error) || !std::isfinite(error_dot))
+	{
+		clear();
+		return output;
+	}
 
 	// 死区内也更新历史，避免退出死区时把多周期的位移当成一帧。
-	has_target_dot_ = target_dot != 0.0f || has_target_;
+	target_last_ = target;
+	target_dot_ = target_dot;
 	has_target_ = true;
-	target_last_ = target_;
-	error_last_ = error_;
-	error_ = ctrl_now - target_;
-	const float error_dot = ctrl_vel - target_dot_;
-	const float abs_error = std::abs(error_);
+	has_target_dot_ = velocity_valid;
+	const float abs_error = std::abs(error);
 	if (abs_error < param_.error_eps)
 	{
 		s_ = ds_ = output = 0.0f;
@@ -72,19 +95,24 @@ float smc::smc_update(float target, float target_dot, float target_ddot, float c
 	}
 
 	// 滑模面 s = e_dot + C*f(e)。小误差用线性面，避免在原点计算负指数幂。
-	float surface_error = error_;
+	float surface_error = error;
 	float slope = 1.0f;
 	if (abs_error >= 1.0f)
 	{
 		const float qp = param_.q / param_.p;
 		const float magnitude = std::pow(abs_error, qp);
-		surface_error = std::copysign(magnitude, error_);
+		surface_error = std::copysign(magnitude, error);
 		slope = qp * magnitude / abs_error;
 	}
 
 	s_ = error_dot + param_.C * surface_error;
 	ds_ = -param_.epsilon * Sat(s_) - param_.K * s_;
-	const float u = param_.J * (target_ddot_ + ds_ - param_.C * slope * error_dot);
+	const float u = param_.J * (target_ddot + ds_ - param_.C * slope * error_dot);
+	if (!std::isfinite(u))
+	{
+		clear();
+		return output;
+	}
 	output = std::clamp(u, -param_.u_max, param_.u_max);
 	return output;
 }

@@ -20,11 +20,10 @@ namespace controller
 		float angle;      // 本次角度反馈
 		float ang_vel;    // 本次角速度反馈
 		float epsilon;    // 饱和切换项的增益，过大时可能放大抖动
+		bool wrap_angle = false;  // 弧度制单圈控制，位置误差和位置差分均取最短角差
 	}smc_param;
 	class smc{
 	public:
-
-
 		float output;     // 最近一次更新返回的限幅控制量
 
 		// 默认按 1 kHz 差分。clear 保留配置，set_param 按新频率（Hz）重新开始采样。
@@ -34,25 +33,29 @@ namespace controller
 
 		/**
 		 * @brief 每个控制周期调用一次，误差按当前减目标计算。
+		 * @note 显式传入的零导数有效。仅对省略的导数作后向差分，历史不足时用零。
 		 * @param target 控制目标
-		 * @param target_dot 目标一阶导，当传入target_dot是0的时候，认为使用差分计算
-		 * @param target_ddot 目标二阶导，当传入target_ddot是0的时候，认为使用差分计算
+		 * @param target_dot 目标一阶导
+		 * @param target_ddot 目标二阶导
 		 * @param ctrl_now 当前被控量
 		 * @param ctrl_vel 当前被控量的一阶导
 		 * @return 限幅到 [-u_max, u_max] 的控制量，电机协议换算由调用方完成
 		 */
 		float smc_update(float target, float target_dot, float target_ddot, float ctrl_now, float ctrl_vel);
+		float smc_update(float target, float target_dot, float ctrl_now, float ctrl_vel);
+		// 单圈模式下，相邻目标的实际转角应小于 π。
+		float smc_update(float target, float ctrl_now, float ctrl_vel);
 
 	private:
+		float position_delta(float value, float reference) const;
+		float update_impl(float target, float target_dot, float target_ddot,
+		                  float ctrl_now, float ctrl_vel, bool velocity_valid);
+
 		smc_param param_;
 		bool has_target_;
 		bool has_target_dot_;
 		float ctrl_freq_;
-		float target_;
-		float error_;
-		float error_last_;
-		float target_dot_;   // 本周期采用的目标速度，来自外部输入或位置差分
-		float target_ddot_;  // 本周期采用的目标加速度，来自外部输入或速度差分
+		float target_dot_;   // 上一帧有效目标速度，来自外部输入或位置差分
 		float target_last_;  // 上一帧目标，位置死区内也更新
 
 		float s_;   // 滑模变量，零表示误差变化率满足期望的回正规律
