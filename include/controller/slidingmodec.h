@@ -21,6 +21,8 @@ namespace controller
 		float ang_vel;    // 本次角速度反馈
 		float epsilon;    // 饱和切换项的增益，过大时可能放大抖动
 		bool wrap_angle = false;  // 弧度制单圈控制，位置误差和位置差分均取最短角差
+		float error_gain = 0.0f;  // 有理函数的附加增益 A，取 [0, 8)，零关闭放大
+		float error_width = 1.0f; // 附加增益减半时的误差幅值，角度控制用 rad
 	}smc_param;
 	class smc{
 	public:
@@ -30,6 +32,7 @@ namespace controller
 		smc(smc_param param_);
 		void clear();
 		void set_param(smc_param param_, float ctrl_freq);
+		bool configured() const { return ctrl_freq_ > 0.0f; }
 
 		/**
 		 * @brief 每个控制周期调用一次，误差按当前减目标计算。

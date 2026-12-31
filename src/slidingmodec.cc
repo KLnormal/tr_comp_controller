@@ -30,6 +30,8 @@ void smc::set_param(smc_param param, float ctrl_freq)
 	    !std::isfinite(param.K) || param.K < 0.0f ||
 	    !std::isfinite(param.epsilon) || param.epsilon < 0.0f ||
 	    !std::isfinite(param.error_eps) || param.error_eps < 0.0f ||
+	    !std::isfinite(param.error_gain) || param.error_gain < 0.0f || param.error_gain >= 8.0f ||
+	    !std::isfinite(param.error_width) || param.error_width <= 0.0f ||
 	    !std::isfinite(param.u_max) || param.u_max < 0.0f ||
 	    !std::isfinite(param.J) || param.J <= 0.0f ||
 	    !std::isfinite(param.q) || !std::isfinite(param.p) || param.q <= 0.0f || param.q >= param.p)
@@ -67,7 +69,7 @@ float smc::smc_update(float target, float ctrl_now, float ctrl_vel)
 float smc::update_impl(float target, float target_dot, float target_ddot,
                        float ctrl_now, float ctrl_vel, bool velocity_valid)
 {
-	if (ctrl_freq_ <= 0.0f || !std::isfinite(target) || !std::isfinite(target_dot) ||
+	if (!configured() || !std::isfinite(target) || !std::isfinite(target_dot) ||
 	    !std::isfinite(target_ddot) || !std::isfinite(ctrl_now) || !std::isfinite(ctrl_vel))
 	{
 		clear();
@@ -103,6 +105,16 @@ float smc::update_impl(float target, float target_dot, float target_ddot,
 		const float magnitude = std::pow(abs_error, qp);
 		surface_error = std::copysign(magnitude, error);
 		slope = qp * magnitude / abs_error;
+	}
+
+	if (param_.error_gain > 0.0f)
+	{
+		// 对原滑模面的位置项 x 做有理映射，按链式法则同步更新斜率。最小映射斜率为 1 - A/8。
+		const float ratio = surface_error / param_.error_width;
+		const float weight = 1.0f / (1.0f + ratio * ratio);
+		const float extra = param_.error_gain * weight;
+		surface_error *= 1.0f + extra;
+		slope *= 1.0f + extra * (2.0f * weight - 1.0f);
 	}
 
 	s_ = error_dot + param_.C * surface_error;
