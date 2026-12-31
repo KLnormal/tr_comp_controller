@@ -40,7 +40,12 @@ class moving_average_filter {
 public:
     float update(float sample) {
         if(!std::isfinite(sample)) return std::numeric_limits<float>::quiet_NaN();
-        sum_ += static_cast<double>(sample) - window_.push(sample);
+        const float removed = window_.push(sample);
+        if (window_.next == 0 && window_.count == N) {
+            sum_ = std::accumulate(window_.samples.begin(), window_.samples.end(), 0.0);
+        } else {
+            sum_ += static_cast<double>(sample) - removed;
+        }
         return static_cast<float>(sum_ / window_.count);
     }
 

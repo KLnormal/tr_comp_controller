@@ -17,4 +17,4 @@ namespace filter {
 		float current_out_ = 0;
 		float filter_coe_ = 0;
 	};
-};
+}

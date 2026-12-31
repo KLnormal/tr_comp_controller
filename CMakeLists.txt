@@ -12,6 +12,9 @@ target_include_directories(controller PUBLIC
 )
 
 target_link_libraries(controller PUBLIC m)
+if(TARGET bsp)
+    target_link_libraries(controller PUBLIC bsp)
+endif()
 
 set_target_properties(controller PROPERTIES
         C_STANDARD 17
